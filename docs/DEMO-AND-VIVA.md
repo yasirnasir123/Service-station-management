@@ -26,3 +26,9 @@
 - **Eight-table correction:** combine booking and invoice headers in Booking, remove separate Invoice, keep Employee credentials optional and Payment.BookingID. Only the first four tables exist at 50%.
 - **Reporting:** sums of service lines joined directly to multiple payments can multiply rows. Aggregate each child set first. Invoiced totals measure billing; Paid collections measure received cash, not the same event/date.
 - **Limitations:** one station, no payment gateway/refunds/credit notes, no automatic service-stock deduction, no stock movement history, no production multi-user guarantees in browser demo.
+
+## DSA: waiting queue
+
+Waiting Queue uses a singly linked list in `frontend/js/utils/linked-list.js`. Each Node stores BookingID and next; the queue stores head, tail and length. Enqueue/dequeue are O(1); find, specific removal and traversal are O(n). Duplicate checks, booking lookup and localStorage serialization add linear work to application actions. The stored ordered IDs rebuild the linked list after refresh. Administrator and Receptionist can manage the queue. Only Pending jobs enter it; starting requires an active assigned employee. Removing a queue entry does not cancel the booking. Starting or cancelling a booking from its details also removes its queue entry. The queue schedules only explicitly enqueued jobs; existing direct booking actions remain available. API mode uses separate demo preview records. No database tables were added.
+
+For the DSA demo: create two pending bookings, add them to Waiting Queue, expand Linked list view, remove/re-add one, and Start next job. Explain how head and tail change. Refresh to demonstrate saved order.

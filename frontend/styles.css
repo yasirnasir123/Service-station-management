@@ -686,3 +686,8 @@ dialog::backdrop {
     text-decoration: none;
   }
 }
+.queue-nodes {
+  overflow-wrap: anywhere;
+  line-height: 2;
+  font-family: monospace;
+}

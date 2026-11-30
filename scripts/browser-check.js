@@ -17,6 +17,31 @@ try {
     path: "docs/previews/dashboard-desktop.png",
     fullPage: true,
   });
+  await page.goto('http://localhost:3000/#/queue');
+  await page.getByRole('heading', {name: 'Waiting Queue', exact: true}).waitFor();
+  await page.getByRole('button', {name:'Add to queue', exact:true}).click();
+  await page.getByLabel('Pending booking', {exact:true}).selectOption('3');
+  await page.getByRole('dialog').getByRole('button', {name:'Add to queue', exact:true}).click();
+  await page.getByText('Next job', {exact:true}).waitFor();
+  await page.reload();
+  await page.getByText('Next job', {exact:true}).waitFor();
+  await page.getByText('Linked list view', {exact:true}).click();
+  await page.getByText('Head → [#3 · Tail] → null', {exact:true}).waitFor();
+  await page.setViewportSize({width:390,height:844});
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.setViewportSize({width:1440,height:1000});
+  await page.getByRole('button', {name:'Remove', exact:true}).click();
+  await page.getByRole('dialog').getByRole('button', {name:'Remove', exact:true}).click();
+  await page.getByText('No jobs waiting', {exact:true}).waitFor();
+  await page.getByRole('button', {name:'Add to queue', exact:true}).click();
+  await page.getByLabel('Pending booking', {exact:true}).selectOption('3');
+  await page.getByRole('dialog').getByRole('button', {name:'Add to queue', exact:true}).click();
+  await page.getByRole('button', {name:'Start next job', exact:true}).click();
+  await page.getByRole('dialog').getByRole('button', {name:'Start job', exact:true}).click();
+  await page.getByText('No jobs waiting', {exact:true}).waitFor();
+  await page.goto('http://localhost:3000/#/bookings/3');
+  await page.getByRole('button', {name:'Complete job',exact:true}).waitFor();
+  console.log('PASS: waiting queue add, remove, reload, linked-list view, mobile and start-next workflow.');
   for (const [route, title] of [
     ["customers", "Customers"],
     ["vehicles", "Vehicles"],
@@ -182,3 +207,4 @@ try {
 } finally {
   await browser.close();
 }
+

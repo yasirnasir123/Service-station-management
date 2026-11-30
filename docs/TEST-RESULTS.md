@@ -41,3 +41,8 @@ The browser check uses a fresh browser context and synthetic browser data only. 
 8. Archive a customer with active vehicles: 409. Archive its vehicle then customer: success; archived lists retain history. Confirm runtime MySQL user cannot CREATE or DELETE rows.
 9. Attempt database inserts of negative Price/Salary and zero duration only in this test database: CHECK must reject. Verify duplicate normalized registration and invalid FK are rejected by database constraints.
 10. Verify API-mode customer lists never include demo names. Disconnect MySQL: master pages show errors rather than demo success; synthetic preview modules still show a prominent preview banner. Back up and retain the test database for review; no automated destructive cleanup is provided.
+
+## Linked-list queue update
+
+12 automated tests passed, including pointer handling, FIFO order, queue persistence, duplicates, cancellation and inactive assignment. Chrome checks passed add/remove/start-next, refresh, linked-list view and mobile width, along with the existing workflow suite. The backend remains at milestone 50%; this queue uses demo bookings.
+

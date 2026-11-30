@@ -52,10 +52,18 @@ const titles = {
   payments: "Payments",
   inventory: "Inventory",
   reports: "Reports",
+  queue: "Waiting Queue",
 };
 const permissions = {
   Administrator: Object.keys(titles),
-  Receptionist: ["dashboard", "customers", "vehicles", "services", "bookings"],
+  Receptionist: [
+    "dashboard",
+    "customers",
+    "vehicles",
+    "services",
+    "bookings",
+    "queue",
+  ],
   "Service Staff": ["jobs"],
   Cashier: ["dashboard", "invoices", "payments"],
   Manager: ["dashboard", "services", "inventory", "reports"],
@@ -91,7 +99,7 @@ function shell() {
   const links = Object.keys(titles).filter((k) =>
     permissions[role].includes(k),
   );
-  app.innerHTML = `<div class="shell"><aside class="sidebar"><div class="brand">station<span> /</span></div><div class="nav-label">STATION WORKSPACE</div>${links.map((k, i) => `<a href="#/${k}" class="${k === route ? "active" : ""}"><span class="nav-icon">${["◫", "♧", "◇", "♙", "✧", "▤", "✓", "▧", "◉", "▦", "↗"][Object.keys(titles).indexOf(k)]}</span><span>${titles[k]}</span></a>`).join("")}</aside><main class="workspace"><header class="topbar"><button class="secondary small" data-action="sidebar" aria-label="Toggle navigation">☰</button><span class="muted">Station workspace</span><span class="spacer"></span><span class="mode">${mode === "demo" ? "● Demo mode" : "● API mode"}</span>${
+  app.innerHTML = `<div class="shell"><aside class="sidebar"><div class="brand">station<span> /</span></div><div class="nav-label">STATION WORKSPACE</div>${links.map((k, i) => `<a href="#/${k}" class="${k === route ? "active" : ""}"><span class="nav-icon">${["◫", "♧", "◇", "♙", "✧", "▤", "✓", "▧", "◉", "▦", "↗", "⇥"][Object.keys(titles).indexOf(k)]}</span><span>${titles[k]}</span></a>`).join("")}</aside><main class="workspace"><header class="topbar"><button class="secondary small" data-action="sidebar" aria-label="Toggle navigation">☰</button><span class="muted">Station workspace</span><span class="spacer"></span><span class="mode">${mode === "demo" ? "● Demo mode" : "● API mode"}</span>${
     mode === "demo"
       ? `<select id="role-switch" aria-label="Demo role"><option>${role}</option>${Object.keys(
           permissions,
@@ -156,6 +164,7 @@ async function render() {
     let html;
     if (masterKinds.includes(route))
       html = parts[1] ? await customerDetail(parts[1]) : await masterPage();
+    else if (route === "queue") html = await queuePage();
     else if (route === "dashboard") html = await dashboard();
     else if (["bookings", "jobs"].includes(route))
       html = parts[1] ? await bookingDetail(parts[1]) : await bookingsPage();
@@ -859,6 +868,45 @@ async function payForm(id) {
 }
 async function action(button) {
   const { action: a, kind, id } = button.dataset;
+  if (a.startsWith("queue-")) {
+    if (!["Administrator", "Receptionist"].includes(role))
+      throw Error("Access denied");
+    if (a === "queue-add") {
+      await previewData();
+      const options = cache.bookings
+        .filter((b) => b.Status === "Pending" && !demo.queue.find(b.BookingID))
+        .map((b) => [
+          b.BookingID,
+          "#" +
+            b.BookingID +
+            " · " +
+            name("vehicles", b.VehicleID, "RegistrationNo"),
+        ]);
+      if (!options.length)
+        throw Error("No pending bookings available. Create a booking first.");
+      openModal(
+        "Add to waiting queue",
+        selectInput("BookingID", "Pending booking", options, "", true),
+        async (form) => demo.enqueueBooking(form.get("BookingID")),
+        "Add to queue",
+      );
+    } else if (a === "queue-start") {
+      openModal(
+        "Start next job?",
+        "<p>The first waiting booking will move to In Progress. An active assigned employee is required.</p>",
+        async () => demo.startNextJob(),
+        "Start job",
+      );
+    } else if (a === "queue-remove") {
+      openModal(
+        "Remove from waiting queue?",
+        "<p>The booking will stay Pending and can be added again later.</p>",
+        async () => demo.removeFromQueue(id),
+        "Remove",
+      );
+    }
+    return;
+  }
   if (a === "demo") {
     mode = "demo";
     sessionStorage.setItem("station.mode", mode);
@@ -1095,4 +1143,21 @@ if (mode === "api") {
   user = { FullName: "Demo User" };
 await render();
 
-
+async function queuePage() {
+  await previewData();
+  const ids = [...demo.queue];
+  const rows = ids.map((id, index) => {
+    const b = cache.bookings.find((b) => b.BookingID === id);
+    return `<tr><td>${index === 0 ? badge("Next job") : index + 1}</td><td><a class="link" href="#/bookings/${id}">#${id}</a></td><td>${esc(name("vehicles", b.VehicleID, "RegistrationNo"))}</td><td>${b.lines.map((l) => esc(name("services", l.ServiceID, "ServiceName")) + " × " + l.Quantity).join("<br>")}</td><td>${esc(b.AssignedEmployeeID ? name("employees", b.AssignedEmployeeID, "FullName") : "Unassigned")}</td><td>${btn("Remove", "queue-remove", `data-id="${id}"`)}</td></tr>`;
+  });
+  return (
+    head(
+      "Waiting Queue",
+      "First in, first out · " + demo.queue.length + " waiting",
+      btn("Add to queue", "queue-add", "", "primary") +
+        (ids.length ? btn("Start next job", "queue-start") : ""),
+    ) +
+    preview("queue") +
+    `<div class="card">${rows.length ? table(["Position", "Booking", "Vehicle", "Services", "Employee", "Action"], rows) : empty("No jobs waiting", "Add a pending booking to begin.")}</div><details class="card card-pad"><summary>Linked list view</summary><p class="queue-nodes">Head → ${ids.map((id, i) => `[#${id}${i === ids.length - 1 ? " · Tail" : ""}] → `).join("")}null</p><p class="muted">Singly linked list: each booking node points to the next node. Enqueue at tail and dequeue at head: O(1). Find, remove a specific node and traverse: O(n). Duplicate checks, booking validation and saving the queue take additional time.</p></details>`
+  );
+}

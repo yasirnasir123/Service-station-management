@@ -1,3 +1,4 @@
+import { LinkedListQueue } from "../utils/linked-list.js";
 import { cents, decimal, today } from "../utils/format.js";
 export const key = "station.demo.v1";
 export function initial() {
@@ -216,14 +217,55 @@ export class DemoAdapter {
   constructor(storage = globalThis.localStorage) {
     this.storage = storage;
     this.data = JSON.parse(storage.getItem(key) || "null") || initial();
+    this.restoreQueue();
     this.persist();
   }
   persist() {
+    this.data.waitingQueue = [...this.queue];
     this.storage.setItem(key, JSON.stringify(this.data));
   }
   reset() {
     this.data = initial();
+    this.restoreQueue();
     this.persist();
+  }
+  restoreQueue() {
+    this.queue = new LinkedListQueue();
+    const seen = new Set();
+    for (const id of this.data.waitingQueue || []) {
+      if (
+        !seen.has(id) &&
+        this.data.bookings.some(
+          (b) => b.BookingID === id && b.Status === "Pending",
+        )
+      ) {
+        this.queue.enqueue(id);
+        seen.add(id);
+      }
+    }
+  }
+  enqueueBooking(id) {
+    id = Number(id);
+    if (
+      !this.data.bookings.some(
+        (b) => b.BookingID === id && b.Status === "Pending",
+      )
+    )
+      throw Error("Only pending bookings can join the queue");
+    if (this.queue.find(id)) throw Error("Booking is already in the queue");
+    this.queue.enqueue(id);
+    this.persist();
+  }
+  removeFromQueue(id) {
+    if (!this.queue.remove(Number(id)))
+      throw Error("Booking is not in the queue");
+    this.persist();
+  }
+  async startNextJob() {
+    const id = this.queue.peek();
+    if (id === null) throw Error("The waiting queue is empty");
+    await this.transition(id, "In Progress");
+    return id;
   }
   async all(kind) {
     return structuredClone(this.data[kind]);
@@ -403,9 +445,16 @@ export class DemoAdapter {
       row.InvoiceNumber
     )
       throw Error("Invalid status transition");
-    if (status === "In Progress" && !row.AssignedEmployeeID)
+    if (
+      status === "In Progress" &&
+      !this.data.employees.some(
+        (e) => e.EmployeeID === row.AssignedEmployeeID && e.IsActive,
+      )
+    )
       throw Error("Assign an employee first");
     row.Status = status;
+    if (this.queue.peek() === row.BookingID) this.queue.dequeue();
+    else this.queue.remove(row.BookingID);
     this.persist();
   }
   async issue(id, discount) {
