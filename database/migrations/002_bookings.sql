@@ -1,0 +1,32 @@
+CREATE TABLE IF NOT EXISTS Booking (
+ BookingID INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ VehicleID INT UNSIGNED NOT NULL,
+ AssignedEmployeeID INT UNSIGNED NULL,
+ BookingDate DATETIME(3) NOT NULL,
+ Status ENUM('Pending','In Progress','Completed','Cancelled') NOT NULL DEFAULT 'Pending',
+ Notes VARCHAR(1000) NULL,
+ QueuedAt DATETIME(6) NULL,
+ InvoiceNumber VARCHAR(40) NULL UNIQUE,
+ InvoiceDate DATETIME(3) NULL,
+ Subtotal DECIMAL(10,2) NULL,
+ Discount DECIMAL(10,2) NULL,
+ TotalAmount DECIMAL(10,2) NULL,
+ CreatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UpdatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ FOREIGN KEY (VehicleID) REFERENCES Vehicle(VehicleID) ON DELETE RESTRICT,
+ FOREIGN KEY (AssignedEmployeeID) REFERENCES Employee(EmployeeID) ON DELETE RESTRICT,
+ INDEX (BookingDate, Status), INDEX (AssignedEmployeeID, Status), INDEX (QueuedAt, BookingID), INDEX (InvoiceDate),
+ CHECK (QueuedAt IS NULL OR Status='Pending'),
+ CHECK ((InvoiceNumber IS NULL AND InvoiceDate IS NULL AND Subtotal IS NULL AND Discount IS NULL AND TotalAmount IS NULL) OR
+ (InvoiceNumber IS NOT NULL AND InvoiceDate IS NOT NULL AND Subtotal IS NOT NULL AND Discount IS NOT NULL AND TotalAmount IS NOT NULL AND Status='Completed' AND Subtotal>=0 AND Discount>=0 AND Discount<=Subtotal AND TotalAmount=Subtotal-Discount))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS BookingService (
+ BookingServiceID INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ BookingID INT UNSIGNED NOT NULL,
+ ServiceID INT UNSIGNED NOT NULL,
+ Quantity INT NOT NULL CHECK (Quantity>0 AND Quantity<=999),
+ AgreedPrice DECIMAL(10,2) NOT NULL CHECK (AgreedPrice>=0),
+ UNIQUE (BookingID, ServiceID),
+ FOREIGN KEY (BookingID) REFERENCES Booking(BookingID) ON DELETE RESTRICT,
+ FOREIGN KEY (ServiceID) REFERENCES Service(ServiceID) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

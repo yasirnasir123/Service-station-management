@@ -4,5 +4,5 @@ CREATE USER 'station_migrator'@'localhost' IDENTIFIED BY 'REPLACE_MIGRATOR_PASSW
 GRANT CREATE, ALTER, INDEX, REFERENCES, SELECT, INSERT, UPDATE ON service_station.* TO 'station_migrator'@'localhost';
 CREATE USER 'station_app'@'localhost' IDENTIFIED BY 'REPLACE_APP_PASSWORD';
 GRANT SELECT, INSERT, UPDATE ON service_station.* TO 'station_app'@'localhost';
--- App account can read, insert and update only.
+-- After migrations, apply runtime-grants.sql for editing booking lines.
 

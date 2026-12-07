@@ -1,7 +1,9 @@
-# Current milestone delivery
+# Backend completion milestone
 
-Completed: frontend screens and all defined demo workflows; four-table SQL; Express static/API; pool; health; signed cookie auth; scrypt hashing; current employee rechecks; role restrictions; CSRF; rate limiting; security headers; parameterized master CRUD; archive history; registration normalization; search/pagination/sorting; explicit local bootstrap; documentation and runnable source package.
+The December backend expansion implements all eight application tables and real API-mode workflows: master records, bookings and assignments, job status, invoices, partial/full payments, inventory, dashboard, reports and the persistent linked-list waiting queue. Existing data is preserved by additive migrations 002 and 003.
 
-Deferred by instruction: Booking/BookingService real database/API, real assignment/invoices (75%); Payment/Inventory real database/API, real operational dashboard and reports (100%). Final design is exactly eight tables; current design exactly four. No Invoice, User, session or migration table.
+The database design has exactly Customer, Vehicle, Employee, Service, Booking, BookingService, Payment and Inventory. Invoice fields and QueuedAt belong to Booking. No User, Invoice, session, migration or queue table is introduced.
 
-See TEST-RESULTS.md for actual executed checks versus MySQL limitations. Continue in this same project only after the user explicitly requests the next milestone.
+Standalone MySQL is used directly; XAMPP is not required. See API-MODE-VERIFICATION.md for setup and TEST-RESULTS.md for executed verification. The previous second-milestone Word report describes the earlier DSA delivery and is retained as a historical report.
+
+Remaining production work is deployment/HTTPS configuration, backups, larger-data performance testing and a multi-browser accessibility audit. The university scope excludes gateways, refunds, credit notes, automatic stock deduction and stock movement history.

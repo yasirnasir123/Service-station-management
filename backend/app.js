@@ -7,6 +7,8 @@ import { pool } from "./config/database.js";
 import { sign, verifyPassword } from "./services/security.js";
 import { auth, csrf } from "./middleware/auth.js";
 import { masters } from "./routes/masters.js";
+import { operations } from "./routes/operations.js";
+import { reports } from "./routes/reports.js";
 import path from "node:path";
 export function createApp() {
   const app = express();
@@ -20,15 +22,13 @@ export function createApp() {
   app.get("/api/health", async (req, res) => {
     try {
       await pool.query("SELECT 1");
-      res.json({ status: "ok", database: "connected", milestone: 50 });
+      res.json({ status: "ok", database: "connected" });
     } catch {
-      res
-        .status(503)
-        .json({
-          status: "degraded",
-          database: "unavailable",
-          demoAvailable: true,
-        });
+      res.status(503).json({
+        status: "degraded",
+        database: "unavailable",
+        demoAvailable: true,
+      });
     }
   });
   app.post(
@@ -79,29 +79,27 @@ export function createApp() {
     res.clearCookie("station", { path: "/" });
     res.json({ ok: true });
   });
-  app.use("/api", masters);
+  app.use("/api", masters, operations, reports);
   app.use("/api", (req, res) =>
-    res
-      .status(404)
-      .json({ error: "This API is not implemented in milestone 50" }),
+    res.status(404).json({ error: "API route not found" }),
   );
   app.use(express.static(path.resolve("frontend")));
   app.use((err, req, res, next) => {
+    if (err.status && err.status >= 400 && err.status < 500)
+      return res.status(err.status).json({ error: err.message });
     const conflict = [
       "ER_DUP_ENTRY",
       "ER_ROW_IS_REFERENCED_2",
       "ER_NO_REFERENCED_ROW_2",
     ].includes(err.code);
     const bad = err.type === "entity.parse.failed";
-    res
-      .status(conflict ? 409 : bad ? 400 : 503)
-      .json({
-        error: conflict
-          ? "Duplicate value or related record conflict"
-          : bad
-            ? "Invalid JSON"
-            : "Service unavailable. Check database configuration.",
-      });
+    res.status(conflict ? 409 : bad ? 400 : 503).json({
+      error: conflict
+        ? "Duplicate value or related record conflict"
+        : bad
+          ? "Invalid JSON"
+          : "Service unavailable. Check database configuration.",
+    });
   });
   return app;
 }

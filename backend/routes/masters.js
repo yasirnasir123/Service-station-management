@@ -1,3 +1,4 @@
+import { id as recordId } from "../services/operations.js";
 import { Router } from "express";
 import { pool } from "../config/database.js";
 import { specs, validate } from "../validators/masters.js";
@@ -8,6 +9,14 @@ export const masters = Router();
 for (const kind of Object.keys(specs)) {
   const s = specs[kind],
     router = Router();
+  router.param("id", (req, res, next, value) => {
+    try {
+      recordId(value);
+      next();
+    } catch (e) {
+      next(e);
+    }
+  });
   router.use(
     kind === "employees"
       ? allow("Administrator")
@@ -61,11 +70,9 @@ for (const kind of Object.keys(specs)) {
     }
     if (kind === "employees") {
       if (req.params.id && Number(req.params.id) === req.user.EmployeeID)
-        return res
-          .status(409)
-          .json({
-            error: "Use another administrator to modify your own account",
-          });
+        return res.status(409).json({
+          error: "Use another administrator to modify your own account",
+        });
       if (data.Username) {
         if (!data.AccessRole)
           return res
@@ -81,7 +88,10 @@ for (const kind of Object.keys(specs)) {
               .status(422)
               .json({ error: "Password must contain 12–128 characters" });
           data.PasswordHash = await hashPassword(req.body.Password);
-        } else if (!req.params.id)
+        } else if (
+          !req.params.id ||
+          !(await getOne(kind, req.params.id))?.Username
+        )
           return res.status(422).json({ error: "Password required" });
       } else {
         data.Username = null;

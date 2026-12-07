@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$zipPath = Join-Path $projectRoot 'Service-Station-Management-50-percent.zip'
+$zipPath = Join-Path $projectRoot 'Service-Station-Management-Backend.zip'
 $stream = [IO.File]::Open($zipPath, [IO.FileMode]::Create)
 $archive = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create)
 try {
@@ -25,5 +25,3 @@ try {
     Write-Output "Verified $($check.Entries.Count) source entries: $zipPath"
 } finally { $check.Dispose() }
 Get-FileHash -LiteralPath $zipPath -Algorithm SHA256
-
-

@@ -221,6 +221,8 @@ p {
   margin: 22px 0;
 }
 .stat {
+  min-width: 0;
+  overflow-wrap: anywhere;
   background: white;
   border: 1px solid var(--line);
   border-radius: 10px;

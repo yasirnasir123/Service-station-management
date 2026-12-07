@@ -9,4 +9,9 @@ export const pool = mysql.createPool({
   connectionLimit: 10,
   timezone: "+00:00",
   decimalNumbers: false,
+  connectTimeout: 5000,
+});
+
+pool.on("connection", (connection) => {
+  connection.query("SET time_zone = '+00:00'");
 });

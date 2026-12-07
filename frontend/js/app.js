@@ -69,7 +69,7 @@ const permissions = {
   Manager: ["dashboard", "services", "inventory", "reports"],
 };
 const masterKinds = ["customers", "vehicles", "employees", "services"];
-const adapter = (k) => (mode === "api" && masterKinds.includes(k) ? api : demo);
+const adapter = () => (mode === "api" ? api : demo);
 const canWrite = (kind) =>
   role === "Administrator" ||
   (["customers", "vehicles"].includes(kind) && role === "Receptionist") ||
@@ -80,10 +80,8 @@ function toast(message) {
   el.classList.add("show");
   setTimeout(() => el.classList.remove("show"), 4500);
 }
-function preview(kind) {
-  return mode === "api" && !masterKinds.includes(kind)
-    ? '<div class="notice"><strong>Demo preview · separate synthetic data.</strong> This workflow is scheduled for a later backend milestone. Nothing on this screen writes to MySQL.</div>'
-    : "";
+function preview() {
+  return "";
 }
 function head(title, sub, actions = "") {
   return `<div class="page-head"><div><div class="eyebrow">Workspace / ${esc(titles[route] || title)}</div><h1>${esc(title)}</h1><p>${esc(sub)}</p></div><div class="actions">${actions}</div></div>`;
@@ -117,7 +115,7 @@ function shell() {
   )}</span><span class="user-name">${esc(user?.FullName || "Demo User")}<br><small class="muted">${esc(role)}</small></span>${btn("Sign out", "logout")}</header><section class="content" id="content"><div class="loading" role="status">Loading workspace…</div></section></main></div>`;
 }
 function login() {
-  app.innerHTML = `<div class="login"><section class="login-art"><div class="brand">station<span> /</span></div><div class="eyebrow">SERVICE STATION MANAGEMENT</div><h1>A smoother day.<br>Every service.</h1><p>Customers, vehicles and your entire station workflow, together in one organized workspace.</p><p>University DBMS project · Backend milestone 50%</p></section><section class="login-form"><div class="eyebrow">WELCOME BACK</div><h1>Sign in to your station</h1><p class="muted">Use your local employee account for real database records.</p><form id="login"><label>Username<input name="username" autocomplete="username" required maxlength="50"></label><label>Password<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label><button>Sign in to API mode →</button><p id="login-error" role="alert"></p></form><button class="secondary" data-action="demo">Explore interactive demo →</button><p class="muted">No database required for demo. All demo data is synthetic and stored only in this browser.</p></section></div>`;
+  app.innerHTML = `<div class="login"><section class="login-art"><div class="brand">station<span> /</span></div><div class="eyebrow">SERVICE STATION MANAGEMENT</div><h1>A smoother day.<br>Every service.</h1><p>Customers, vehicles and your entire station workflow, together in one organized workspace.</p><p>Service Station Management System</p></section><section class="login-form"><div class="eyebrow">WELCOME BACK</div><h1>Sign in to your station</h1><p class="muted">Use your local employee account for real database records.</p><form id="login"><label>Username<input name="username" autocomplete="username" required maxlength="50"></label><label>Password<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label><button>Sign in to API mode →</button><p id="login-error" role="alert"></p></form><button class="secondary" data-action="demo">Explore interactive demo →</button><p class="muted">No database required for demo. All demo data is synthetic and stored only in this browser.</p></section></div>`;
 }
 async function load(kind) {
   if (!cache[kind]) cache[kind] = await adapter(kind).all(kind);
@@ -227,14 +225,16 @@ async function customerDetail(id) {
     );
   const c = await adapter("customers").get("customers", id);
   if (!c) throw Error("Customer not found");
-  await load("vehicles");
+  if (mode === "api") Object.assign(cache, await api.workspace());
+  else await load("vehicles");
   const vehicles = cache.vehicles.filter((v) => v.CustomerID === Number(id));
-  const bookings =
-    mode === "demo"
-      ? (await demo.all("bookings")).filter((b) =>
-          vehicles.some((v) => v.VehicleID === b.VehicleID),
-        )
-      : [];
+  const records =
+    mode === "api"
+      ? (await api.workspace()).bookings
+      : await demo.all("bookings");
+  const bookings = records.filter((b) =>
+    vehicles.some((v) => v.VehicleID === b.VehicleID),
+  );
   await load("services");
   return (
     head(
@@ -253,32 +253,40 @@ async function customerDetail(id) {
           )
         : empty("No registered vehicles")
     }</div><div class="card"><div class="card-heading"><h2>Service history</h2></div>${
-      mode === "api"
-        ? '<div class="notice">Real booking history becomes available at milestone 75%. Demo bookings are not mixed with this customer.</div>'
-        : bookings.length
-          ? table(
-              ["Booking", "Date", "Services", "Status"],
-              bookings.map(
-                (b) =>
-                  `<tr><td><a class="link" href="#/bookings/${b.BookingID}">#${b.BookingID}</a></td><td>${date(b.BookingDate)}</td><td>${b.lines.map((l) => esc(name("services", l.ServiceID, "ServiceName")) + " × " + l.Quantity).join("<br>")}</td><td>${badge(b.Status)}</td></tr>`,
-              ),
-            )
-          : empty("No service history")
+      bookings.length
+        ? table(
+            ["Booking", "Date", "Services", "Status"],
+            bookings.map(
+              (b) =>
+                `<tr><td><a class="link" href="#/bookings/${b.BookingID}">#${b.BookingID}</a></td><td>${date(b.BookingDate)}</td><td>${b.lines.map((l) => esc(name("services", l.ServiceID, "ServiceName")) + " × " + l.Quantity).join("<br>")}</td><td>${badge(b.Status)}</td></tr>`,
+            ),
+          )
+        : empty("No service history")
     }</div>`
   );
 }
 async function previewData() {
-  // Keep demo records separate from API data.
-  for (const k of [
-    "customers",
-    "vehicles",
-    "employees",
-    "services",
-    "bookings",
-    "payments",
-    "inventory",
-  ])
-    cache[k] = await demo.all(k);
+  if (mode === "api") {
+    if (route === "inventory") {
+      cache.inventory = await api.all("inventory", {
+        archived: query.archived,
+      });
+      return;
+    }
+    Object.assign(cache, await api.workspace());
+    if (route === "queue") await api.refreshQueue();
+  } else {
+    for (const k of [
+      "customers",
+      "vehicles",
+      "employees",
+      "services",
+      "bookings",
+      "payments",
+      "inventory",
+    ])
+      cache[k] = await demo.all(k);
+  }
 }
 function bookingRows(rows) {
   return rows.map((b) => {
@@ -287,22 +295,20 @@ function bookingRows(rows) {
   });
 }
 async function dashboard() {
+  if (mode === "api") return apiDashboard();
   await previewData();
   const b = cache.bookings,
     issued = b.filter((v) => v.InvoiceNumber),
     paid = cache.payments
       .filter((p) => p.PaymentStatus === "Paid")
       .reduce((n, p) => n + cents(p.Amount), 0),
-    out = issued.reduce((n, v) => n + demo.balance(v.BookingID), 0);
+    out = issued.reduce((n, v) => n + adapter().balance(v.BookingID), 0);
   return (
     head(
       "Your station, at a glance",
       "A clear view of the work happening today. · Asia/Karachi",
       btn("Reset demo data", "reset", "", "secondary"),
     ) +
-    (mode === "api"
-      ? '<div class="notice"><strong>Dashboard demo preview.</strong> All operational metrics below are synthetic. Real dashboard and reports arrive at milestone 100%.</div>'
-      : "") +
     `<div class="welcome"><div><div class="eyebrow" style="color:#8fdad1">READY FOR A PRODUCTIVE DAY</div><h2>Good work starts with a clear overview.</h2><p>${b.filter((v) => !["Completed", "Cancelled"].includes(v.Status)).length} open jobs in your demo station. Let’s keep things moving.</p></div><div class="outline">◈</div></div><div class="stats">${[
       ["▤", "Bookings", b.length, "All synthetic bookings"],
       [
@@ -337,7 +343,11 @@ async function dashboard() {
 async function bookingsPage() {
   await previewData();
   let rows = cache.bookings
-    .filter((b) => route !== "jobs" || b.AssignedEmployeeID === staffId)
+    .filter(
+      (b) =>
+        route !== "jobs" ||
+        b.AssignedEmployeeID === (mode === "api" ? user.EmployeeID : staffId),
+    )
     .filter((b) => !query.status || b.Status === query.status)
     .filter(
       (b) =>
@@ -374,14 +384,17 @@ async function bookingsPage() {
         ["BookingDate", "Scheduled date"],
         ["Status", "Status"],
       ],
-    )}${rows.length ? table(["Booking", "Vehicle / customer", "Scheduled", "Assigned to", "Status", "Charges"], bookingRows(rows)) : empty("No bookings found")}${pagination(total)}</div>${route === "jobs" ? '<p class="muted">Demo service staff identity: Yasir Ahmed, employee #1. API assigned-job access is deferred to 75%.</p>' : ""}`
+    )}${rows.length ? table(["Booking", "Vehicle / customer", "Scheduled", "Assigned to", "Status", "Charges"], bookingRows(rows)) : empty("No bookings found")}${pagination(total)}</div>${route === "jobs" && mode === "demo" ? '<p class="muted">Demo service staff identity: Yasir Ahmed, employee #1.</p>' : ""}`
   );
 }
 async function bookingDetail(id) {
   await previewData();
   const b = cache.bookings.find((b) => b.BookingID === Number(id));
   if (!b) throw Error("Booking not found");
-  if (route === "jobs" && b.AssignedEmployeeID !== staffId)
+  if (
+    route === "jobs" &&
+    b.AssignedEmployeeID !== (mode === "api" ? user.EmployeeID : staffId)
+  )
     throw Error("Access denied: this job is assigned to another employee");
   const v = cache.vehicles.find((v) => v.VehicleID === b.VehicleID);
   const actions =
@@ -440,7 +453,7 @@ async function invoiceList() {
             ["Invoice", "Booking", "Issued", "Total", "Balance", "Action"],
             rows.map(
               (b) =>
-                `<tr><td>${esc(b.InvoiceNumber || "Not issued")}</td><td>#${b.BookingID}</td><td>${date(b.InvoiceDate)}</td><td>${b.InvoiceNumber ? money(b.TotalAmount) : "—"}</td><td>${b.InvoiceNumber ? money(decimal(demo.balance(b.BookingID))) : "—"}</td><td>${b.InvoiceNumber ? `<a class="link" href="#/invoices/${b.BookingID}">View invoice →</a>` : btn("Issue invoice", "issue", `data-id="${b.BookingID}"`)}</td></tr>`,
+                `<tr><td>${esc(b.InvoiceNumber || "Not issued")}</td><td>#${b.BookingID}</td><td>${date(b.InvoiceDate)}</td><td>${b.InvoiceNumber ? money(b.TotalAmount) : "—"}</td><td>${b.InvoiceNumber ? money(decimal(adapter().balance(b.BookingID))) : "—"}</td><td>${b.InvoiceNumber ? `<a class="link" href="#/invoices/${b.BookingID}">View invoice →</a>` : btn("Issue invoice", "issue", `data-id="${b.BookingID}"`)}</td></tr>`,
             ),
           )
         : empty("No completed bookings")
@@ -459,18 +472,18 @@ async function invoicePage(id) {
       b.InvoiceNumber,
       "Invoice details & payment history",
       btn("Print invoice", "print") +
-        (demo.balance(id) > 0
+        (adapter().balance(id) > 0
           ? btn("Record payment", "pay", `data-id="${id}"`, "primary")
           : ""),
     ) +
     preview("invoices") +
-    `<article class="invoice card"><div class="invoice-head"><div><h1>station /</h1><p>Vehicle care & service centre<br>Lahore, Pakistan<br>Business time: Asia/Karachi</p><span class="mode">DEMO INVOICE · SYNTHETIC DATA</span></div><div><h2>INVOICE</h2><strong>${esc(b.InvoiceNumber)}</strong><p>${date(b.InvoiceDate)}<br>Booking #${id}</p></div></div><div class="invoice-head"><div><span class="eyebrow">BILL TO</span><h3>${esc(c?.FullName)}</h3><p>${esc(c?.Phone)}<br>${esc(c?.Address)}</p></div><div><span class="eyebrow">VEHICLE</span><h3>${esc(v?.RegistrationNo)}</h3><p>${esc(v?.Brand)} ${esc(v?.Model)}</p></div></div>${table(
+    `<article class="invoice card"><div class="invoice-head"><div><h1>station /</h1><p>Vehicle care & service centre<br>Lahore, Pakistan<br>Business time: Asia/Karachi</p><span class="mode">${mode === "demo" ? "DEMO INVOICE · SYNTHETIC DATA" : "SERVICE INVOICE"}</span></div><div><h2>INVOICE</h2><strong>${esc(b.InvoiceNumber)}</strong><p>${date(b.InvoiceDate)}<br>Booking #${id}</p></div></div><div class="invoice-head"><div><span class="eyebrow">BILL TO</span><h3>${esc(c?.FullName)}</h3><p>${esc(c?.Phone)}<br>${esc(c?.Address)}</p></div><div><span class="eyebrow">VEHICLE</span><h3>${esc(v?.RegistrationNo)}</h3><p>${esc(v?.Brand)} ${esc(v?.Model)}</p></div></div>${table(
       ["Description", "Qty", "Unit price", "Amount"],
       b.lines.map(
         (l) =>
           `<tr><td>${esc(name("services", l.ServiceID, "ServiceName"))}</td><td>${l.Quantity}</td><td>${money(l.AgreedPrice)}</td><td>${money(decimal(cents(l.AgreedPrice) * l.Quantity))}</td></tr>`,
       ),
-    )}<div class="invoice-total"><p>Subtotal ${money(b.Subtotal)}</p><p>Discount −${money(b.Discount)}</p><p><strong>Total ${money(b.TotalAmount)}</strong></p><p>Paid ${money(decimal(cents(b.TotalAmount) - demo.balance(id)))}</p><p><strong>Outstanding ${money(decimal(demo.balance(id)))}</strong></p></div><p class="muted">No tax configured. Payments shown record money received externally. Thank you for choosing our station.</p></article><div class="card"><div class="card-heading"><h2>Payment history</h2></div>${payments.length ? paymentTable(payments) : empty("No payments recorded")}</div>`
+    )}<div class="invoice-total"><p>Subtotal ${money(b.Subtotal)}</p><p>Discount −${money(b.Discount)}</p><p><strong>Total ${money(b.TotalAmount)}</strong></p><p>Paid ${money(decimal(cents(b.TotalAmount) - adapter().balance(id)))}</p><p><strong>Outstanding ${money(decimal(adapter().balance(id)))}</strong></p></div><p class="muted">No tax configured. Payments shown record money received externally. Thank you for choosing our station.</p></article><div class="card"><div class="card-heading"><h2>Payment history</h2></div>${payments.length ? paymentTable(payments) : empty("No payments recorded")}</div>`
   );
 }
 function paymentTable(rows) {
@@ -573,6 +586,7 @@ async function inventoryPage() {
 }
 let reportRows = [];
 async function reportsPage() {
+  if (mode === "api") return apiReports();
   await previewData();
   const type = query.type || "bookings",
     start = query.start || "",
@@ -614,7 +628,7 @@ async function reportsPage() {
         Invoice: b.InvoiceNumber,
         Issued: date(b.InvoiceDate),
         InvoicedPKR: b.TotalAmount,
-        OutstandingPKR: decimal(demo.balance(b.BookingID)),
+        OutstandingPKR: decimal(adapter().balance(b.BookingID)),
       }))
       .filter((r) => type !== "outstanding" || cents(r.OutstandingPKR) > 0);
   } else if (type === "collections") {
@@ -791,7 +805,7 @@ async function bookingForm(id) {
     : today() + "T09:00";
   openModal(
     id ? "Edit booking" : "New service booking",
-    `<p class="muted">${mode === "api" ? "Demo preview · uses synthetic vehicles and services." : "Select a vehicle, assign an employee, and add services."}</p><div class="form-grid">${selectInput(
+    `<p class="muted">${mode === "api" ? "Uses your database vehicles, employees and services." : "Select a vehicle, assign an employee, and add services."}</p><div class="form-grid">${selectInput(
       "VehicleID",
       "Vehicle",
       cache.vehicles
@@ -819,7 +833,7 @@ async function bookingForm(id) {
         .map((s) => [s.ServiceID, s.ServiceName + " · " + money(s.Price)]),
     )}<button type="button" class="secondary" data-action="line-add">Add service</button></div><div id="line-area">${lineEditor()}</div>`,
     async (form) => {
-      await demo.saveBooking(
+      await adapter().saveBooking(
         {
           VehicleID: form.get("VehicleID"),
           AssignedEmployeeID: form.get("AssignedEmployeeID"),
@@ -837,12 +851,12 @@ async function bookingForm(id) {
 async function payForm(id) {
   await previewData();
   const options = cache.bookings
-    .filter((b) => b.InvoiceNumber && demo.balance(b.BookingID) > 0)
+    .filter((b) => b.InvoiceNumber && adapter().balance(b.BookingID) > 0)
     .map((b) => [
       b.BookingID,
       b.InvoiceNumber +
         " · balance " +
-        money(decimal(demo.balance(b.BookingID))),
+        money(decimal(adapter().balance(b.BookingID))),
     ]);
   if (!options.length) throw Error("There are no outstanding issued invoices");
   const token = crypto.randomUUID();
@@ -862,7 +876,7 @@ async function payForm(id) {
       true,
     )}${input("ReferenceNo", "Reference (optional)", "text", "", false, 'maxlength="100"')}</div>`,
     async (form) =>
-      demo.pay({ ...Object.fromEntries(form), IdempotencyKey: token }),
+      adapter().pay({ ...Object.fromEntries(form), IdempotencyKey: token }),
     "Record payment",
   );
 }
@@ -874,7 +888,9 @@ async function action(button) {
     if (a === "queue-add") {
       await previewData();
       const options = cache.bookings
-        .filter((b) => b.Status === "Pending" && !demo.queue.find(b.BookingID))
+        .filter(
+          (b) => b.Status === "Pending" && !adapter().queue.find(b.BookingID),
+        )
         .map((b) => [
           b.BookingID,
           "#" +
@@ -887,21 +903,21 @@ async function action(button) {
       openModal(
         "Add to waiting queue",
         selectInput("BookingID", "Pending booking", options, "", true),
-        async (form) => demo.enqueueBooking(form.get("BookingID")),
+        async (form) => adapter().enqueueBooking(form.get("BookingID")),
         "Add to queue",
       );
     } else if (a === "queue-start") {
       openModal(
         "Start next job?",
         "<p>The first waiting booking will move to In Progress. An active assigned employee is required.</p>",
-        async () => demo.startNextJob(),
+        async () => adapter().startNextJob(),
         "Start job",
       );
     } else if (a === "queue-remove") {
       openModal(
         "Remove from waiting queue?",
         "<p>The booking will stay Pending and can be added again later.</p>",
-        async () => demo.removeFromQueue(id),
+        async () => adapter().removeFromQueue(id),
         "Remove",
       );
     }
@@ -994,7 +1010,7 @@ async function action(button) {
       "Change job status?",
       `<p>Change booking #${esc(id)} to <strong>${esc(button.dataset.status)}</strong>?</p>`,
       async () =>
-        demo.transition(
+        adapter().transition(
           id,
           button.dataset.status,
           role === "Service Staff" ? staffId : null,
@@ -1007,7 +1023,7 @@ async function action(button) {
     openModal(
       "Issue invoice",
       `<p>Only completed jobs can be invoiced. Issuance freezes agreed prices and totals. No tax is configured.</p>${input("Discount", "Fixed discount (PKR)", "number", "0.00", true, 'min="0" step="0.01"')}`,
-      async (form) => demo.issue(id, form.get("Discount")),
+      async (form) => adapter().issue(id, form.get("Discount")),
       "Issue invoice",
     );
     return;
@@ -1020,7 +1036,7 @@ async function action(button) {
     openModal(
       "Update payment state?",
       `<p>Change payment #${esc(id)} to ${esc(button.dataset.status)}? Paid records are preserved.</p>`,
-      async () => demo.paymentStatus(id, button.dataset.status),
+      async () => adapter().paymentStatus(id, button.dataset.status),
       "Confirm",
     );
     return;
@@ -1039,7 +1055,7 @@ async function action(button) {
         'min="0.001" step="0.001" max="99999999"',
       ),
       async (form) =>
-        demo.stock(id, form.get("quantity"), button.dataset.direction),
+        adapter().stock(id, form.get("quantity"), button.dataset.direction),
     );
     return;
   }
@@ -1145,7 +1161,7 @@ await render();
 
 async function queuePage() {
   await previewData();
-  const ids = [...demo.queue];
+  const ids = [...adapter().queue];
   const rows = ids.map((id, index) => {
     const b = cache.bookings.find((b) => b.BookingID === id);
     return `<tr><td>${index === 0 ? badge("Next job") : index + 1}</td><td><a class="link" href="#/bookings/${id}">#${id}</a></td><td>${esc(name("vehicles", b.VehicleID, "RegistrationNo"))}</td><td>${b.lines.map((l) => esc(name("services", l.ServiceID, "ServiceName")) + " × " + l.Quantity).join("<br>")}</td><td>${esc(b.AssignedEmployeeID ? name("employees", b.AssignedEmployeeID, "FullName") : "Unassigned")}</td><td>${btn("Remove", "queue-remove", `data-id="${id}"`)}</td></tr>`;
@@ -1153,11 +1169,102 @@ async function queuePage() {
   return (
     head(
       "Waiting Queue",
-      "First in, first out · " + demo.queue.length + " waiting",
+      "First in, first out · " + adapter().queue.length + " waiting",
       btn("Add to queue", "queue-add", "", "primary") +
         (ids.length ? btn("Start next job", "queue-start") : ""),
     ) +
     preview("queue") +
     `<div class="card">${rows.length ? table(["Position", "Booking", "Vehicle", "Services", "Employee", "Action"], rows) : empty("No jobs waiting", "Add a pending booking to begin.")}</div><details class="card card-pad"><summary>Linked list view</summary><p class="queue-nodes">Head → ${ids.map((id, i) => `[#${id}${i === ids.length - 1 ? " · Tail" : ""}] → `).join("")}null</p><p class="muted">Singly linked list: each booking node points to the next node. Enqueue at tail and dequeue at head: O(1). Find, remove a specific node and traverse: O(n). Duplicate checks, booking validation and saving the queue take additional time.</p></details>`
+  );
+}
+
+async function apiDashboard() {
+  const d = await api.request("/dashboard");
+  const metrics = [
+    ["Bookings", d.total],
+    ["Completed jobs", d.completed],
+  ];
+  if (d.invoiced !== undefined)
+    metrics.push(
+      ["Invoiced", money(d.invoiced)],
+      ["Paid collections", money(d.collected)],
+      ["Outstanding", money(d.outstanding)],
+    );
+  return (
+    head("Your station, at a glance", "Live database totals · Asia/Karachi") +
+    `<div class="stats">${metrics.map(([label, value]) => `<div class="stat"><span class="muted">${label}</span><strong>${esc(value)}</strong></div>`).join("")}</div><div class="card"><div class="card-heading"><h2>Recent bookings</h2></div>${
+      d.recent.length
+        ? table(
+            ["Booking", "Vehicle", "Scheduled", "Status"],
+            d.recent.map(
+              (b) =>
+                `<tr><td>#${b.BookingID}</td><td>${esc(b.RegistrationNo)}</td><td>${date(b.BookingDate)}</td><td>${badge(b.Status)}</td></tr>`,
+            ),
+          )
+        : empty("No bookings yet")
+    }</div><div class="card card-pad"><h2>Workload by status</h2>${d.statuses.map((s) => `<p>${badge(s.Status)} ${s.Count}</p>`).join("") || "No jobs recorded."}</div>${d.lowStock ? `<div class="card card-pad"><h2>Stock watch</h2>${d.lowStock.map((i) => `<p>${esc(i.ItemName)}: ${esc(i.QuantityAvailable)} ${esc(i.Unit)} ${badge("Low stock")}</p>`).join("") || "All stock above reorder levels."}</div>` : ""}`
+  );
+}
+async function apiReports() {
+  const type = query.type || "bookings",
+    start = query.start || "",
+    end = query.end || "";
+  const result = await api.request(
+    "/reports/" +
+      encodeURIComponent(type) +
+      "?" +
+      new URLSearchParams({ from: start, to: end, status: query.status || "" }),
+  );
+  const rows = result.data.map((r) =>
+    Object.fromEntries(
+      Object.entries(r).map(([k, v]) => [
+        k,
+        ["Date", "Issued"].includes(k) ? date(v) : v,
+      ]),
+    ),
+  );
+  reportRows = rows;
+  const types = {
+    bookings: "Bookings by date and status",
+    completed: "Completed jobs",
+    invoiced: "Issued invoice totals",
+    collections: "Paid collections",
+    outstanding: "Outstanding balances",
+    popular: "Popular services",
+    employee: "Employee completed jobs",
+    inventory: "Current inventory",
+    low: "Low inventory",
+  };
+  return (
+    head(
+      "Reports",
+      "Database reports · Asia/Karachi",
+      btn("Export CSV", "export") + btn("Print report", "print"),
+    ) +
+    `<div class="card"><form class="toolbar" id="report-filters">${selectInput("type", "Report", Object.entries(types), type, true)}${input("start", "From (Karachi)", "date", start)}${input("end", "To (Karachi)", "date", end)}${selectInput(
+      "status",
+      "Booking status",
+      ["Pending", "In Progress", "Completed", "Cancelled"].map((v) => [v, v]),
+      query.status || "",
+    )}<button>Generate report</button></form><div class="card-pad"><h2>${esc(types[type])}</h2><p>${esc(result.meaning)} · ${esc(start || "Beginning")} to ${esc(end || "Now")}</p>${Object.entries(
+      result.totals || {},
+    )
+      .map(
+        ([k, v]) =>
+          `<p><strong>${esc(k.replace("PKR", ""))}: ${money(v)}</strong></p>`,
+      )
+      .join("")}</div>${
+      rows.length
+        ? table(
+            Object.keys(rows[0]),
+            rows.map(
+              (r) =>
+                `<tr>${Object.values(r)
+                  .map((v) => `<td>${esc(v)}</td>`)
+                  .join("")}</tr>`,
+            ),
+          )
+        : empty("No results in this range")
+    }</div>`
   );
 }
